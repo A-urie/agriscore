@@ -53,7 +53,11 @@ class AgriScoreApp extends StatelessWidget {
           sp.init();
           return sp;
         }),
-        ChangeNotifierProvider(create: (_) => ChatProvider()),
+        ChangeNotifierProvider(create: (_) {
+          final cp = ChatProvider();
+          cp.load();
+          return cp;
+        }),
       ],
       child: Consumer<ThemeProvider>(
         builder: (context, themeProv, _) => MaterialApp.router(
