@@ -178,6 +178,17 @@ class LocalStorageService {
     await saveJsonList(_reportsKey, list);
   }
 
+  // --- Chat settings ---
+  static const String _chatThemeKey = 'chat_theme';
+  static const String _chatSoundKey = 'chat_sound';
+
+  static String getChatTheme() => getString(_chatThemeKey) ?? 'classic';
+  static Future<void> setChatTheme(String value) => saveString(_chatThemeKey, value);
+
+  static bool getChatSoundEnabled() => getString(_chatSoundKey) != 'off';
+  static Future<void> setChatSoundEnabled(bool enabled) =>
+      saveString(_chatSoundKey, enabled ? 'on' : 'off');
+
   // --- Delete key ---
   static Future<void> remove(String key) async {
     await _box.delete(key);

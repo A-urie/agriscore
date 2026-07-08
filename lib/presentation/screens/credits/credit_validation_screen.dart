@@ -4,8 +4,10 @@ import 'package:provider/provider.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../data/models/credit_model.dart';
+import '../../../data/services/local_storage_service.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/credit_provider.dart';
+import '../../../providers/parcelle_provider.dart';
 import '../../widgets/offline_banner.dart';
 
 class CreditValidationScreen extends StatefulWidget {
@@ -25,6 +27,7 @@ class _CreditValidationScreenState extends State<CreditValidationScreen>
     _tabController = TabController(length: 3, vsync: this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<CreditProvider>().loadAllCredits();
+      context.read<ParcelleProvider>().loadParcelles();
     });
   }
 
@@ -40,6 +43,43 @@ class _CreditValidationScreenState extends State<CreditValidationScreen>
       const SnackBar(
         content: Text('Crédit approuvé ✓'),
         backgroundColor: AppColors.vertForet,
+      ),
+    );
+  }
+
+  void _showParcelles(CreditModel credit) {
+    final allUsers = LocalStorageService.getAllUsers();
+    final farmer = allUsers.where((u) => u.id == credit.agriculteurId).firstOrNull;
+    final parcelles = context.read<ParcelleProvider>().getParcellesByAgriculteur(credit.agriculteurId);
+
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Parcelles de ${farmer?.prenom ?? credit.agriculteurId} ${farmer?.nom ?? ''}',
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 16),
+            if (parcelles.isEmpty)
+              const Text('Aucune parcelle',
+                  style: TextStyle(color: AppColors.textSecondary))
+            else
+              ...parcelles.map((p) => ListTile(
+                    leading: const Icon(Icons.terrain, color: AppColors.vertForet),
+                    title: Text(p.typeCulture),
+                    subtitle: Text('${p.superficie} ha - ${p.validee ? "Validée" : "En attente"}'),
+                    onTap: () => Navigator.pop(ctx),
+                  )),
+          ],
+        ),
       ),
     );
   }
@@ -173,6 +213,7 @@ class _CreditValidationScreenState extends State<CreditValidationScreen>
         showActions: showActions,
         onApprouver: showActions ? () => _approuver(credits[i]) : null,
         onRejeter: showActions ? () => _rejeter(credits[i]) : null,
+        onVoirParcelles: () => _showParcelles(credits[i]),
       ),
     );
   }
@@ -183,12 +224,14 @@ class _CreditValidationCard extends StatelessWidget {
   final bool showActions;
   final VoidCallback? onApprouver;
   final VoidCallback? onRejeter;
+  final VoidCallback? onVoirParcelles;
 
   const _CreditValidationCard({
     required this.credit,
     required this.showActions,
     this.onApprouver,
     this.onRejeter,
+    this.onVoirParcelles,
   });
 
   Color _couleurStatut() {
@@ -226,6 +269,9 @@ class _CreditValidationCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final allUsers = LocalStorageService.getAllUsers();
+    final farmer = allUsers.where((u) => u.id == credit.agriculteurId).firstOrNull;
+
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -245,11 +291,17 @@ class _CreditValidationCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(credit.agriculteurId,
-                          style: const TextStyle(fontWeight: FontWeight.bold)),
-                      Text('ID: ${credit.id.length > 8 ? credit.id.substring(0, 8) : credit.id}',
-                          style: const TextStyle(
-                              fontSize: 11, color: AppColors.textSecondary)),
+                      Text(
+                        farmer != null
+                            ? '${farmer.prenom} ${farmer.nom}'
+                            : credit.agriculteurId,
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      Text(
+                        credit.id.length > 8 ? credit.id.substring(0, 8) : credit.id,
+                        style: const TextStyle(
+                            fontSize: 11, color: AppColors.textSecondary),
+                      ),
                     ],
                   ),
                 ),
@@ -292,6 +344,18 @@ class _CreditValidationCard extends StatelessWidget {
                   style: const TextStyle(
                       fontSize: 12, color: AppColors.textSecondary)),
             ],
+            if (!showActions) ...[
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  onPressed: onVoirParcelles,
+                  icon: const Icon(Icons.terrain, size: 16),
+                  label: const Text('Voir parcelles'),
+                  style: TextButton.styleFrom(foregroundColor: AppColors.vertForet),
+                ),
+              ),
+            ],
             if (credit.motifRejet != null) ...[
               const SizedBox(height: 6),
               Container(
@@ -317,23 +381,36 @@ class _CreditValidationCard extends StatelessWidget {
             if (showActions) ...[
               const Divider(height: 24),
               Row(
-                mainAxisAlignment: MainAxisAlignment.end,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  TextButton.icon(
-                    onPressed: onRejeter,
-                    icon: const Icon(Icons.close, size: 18),
-                    label: const Text('Rejeter'),
-                    style: TextButton.styleFrom(foregroundColor: AppColors.rouge),
-                  ),
-                  const SizedBox(width: 8),
-                  ElevatedButton.icon(
-                    onPressed: onApprouver,
-                    icon: const Icon(Icons.check, size: 18),
-                    label: const Text('Approuver'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.vertForet,
-                      foregroundColor: AppColors.blanc,
+                  OutlinedButton.icon(
+                    onPressed: onVoirParcelles,
+                    icon: const Icon(Icons.terrain, size: 18),
+                    label: const Text('Parcelles'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.vertForet,
                     ),
+                  ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      TextButton.icon(
+                        onPressed: onRejeter,
+                        icon: const Icon(Icons.close, size: 18),
+                        label: const Text('Rejeter'),
+                        style: TextButton.styleFrom(foregroundColor: AppColors.rouge),
+                      ),
+                      const SizedBox(width: 8),
+                      ElevatedButton.icon(
+                        onPressed: onApprouver,
+                        icon: const Icon(Icons.check, size: 18),
+                        label: const Text('Approuver'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.vertForet,
+                          foregroundColor: AppColors.blanc,
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
