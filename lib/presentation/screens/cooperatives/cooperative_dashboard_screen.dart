@@ -1,6 +1,13 @@
+import 'dart:io';
+
+import 'package:excel/excel.dart' hide Border;
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -46,13 +53,36 @@ class _CooperativeDashboardScreenState
   }
 
   Future<void> _exportReport() async {
+    final format = await showDialog<_ExportFormat>(
+      context: context,
+      builder: (ctx) => const _ExportFormatDialog(),
+    );
+    if (format == null || !mounted) return;
+
     final parcelles = context.read<ParcelleProvider>().parcelles;
     final recoltes = context.read<RecolteProvider>().recoltes;
     final agriculteurs = LocalStorageService.getAgriculteurs();
 
+    switch (format) {
+      case _ExportFormat.text:
+        await _exportText(agriculteurs, parcelles, recoltes);
+      case _ExportFormat.excel:
+        await _exportExcel(agriculteurs, parcelles, recoltes);
+      case _ExportFormat.pdf:
+        await _exportPdf(agriculteurs, parcelles, recoltes);
+    }
+  }
+
+  Future<void> _exportText(
+    List<UserModel> agriculteurs,
+    List<ParcelleModel> parcelles,
+    List<RecolteModel> recoltes,
+  ) async {
     final buf = StringBuffer();
     buf.writeln('=== RAPPORT AGRISCORE ===');
-    buf.writeln('Date: ${DateTime.now().toIso8601String()}');
+    final now = DateTime.now();
+    buf.writeln(
+        'Date: ${now.day.toString().padLeft(2, '0')}/${now.month.toString().padLeft(2, '0')}/${now.year}');
     buf.writeln('');
 
     for (final a in agriculteurs) {
@@ -61,12 +91,12 @@ class _CooperativeDashboardScreenState
       final p = parcelles.where((p) => p.agriculteurId == a.id);
       buf.writeln('Parcelles: ${p.length}');
       for (final parc in p) {
-        buf.writeln(
-            '  - ${parc.typeCulture} (${parc.superficie} ha)');
+        buf.writeln('  - ${parc.typeCulture} (${parc.superficieLabel})');
       }
       final r = recoltes.where((r) => r.agriculteurId == a.id);
       final total = r.fold<double>(0, (sum, r) => sum + r.quantiteKg);
-      buf.writeln('Récoltes: ${r.length} (Total: ${total.toStringAsFixed(0)} kg)');
+      buf.writeln(
+          'Récoltes: ${r.length} (Total: ${total.toStringAsFixed(0)} kg)');
       buf.writeln('');
     }
 
@@ -81,6 +111,249 @@ class _CooperativeDashboardScreenState
 
     await SharePlus.instance.share(
       ShareParams(text: buf.toString(), subject: 'Rapport AgriScore'),
+    );
+  }
+
+  Future<void> _exportExcel(
+    List<UserModel> agriculteurs,
+    List<ParcelleModel> parcelles,
+    List<RecolteModel> recoltes,
+  ) async {
+    final excel = Excel.createExcel();
+    final sheet = excel['Rapport'];
+
+    sheet.cell(CellIndex.indexByString('A1')).value =
+        TextCellValue('RAPPORT AGRISCORE');
+    sheet.cell(CellIndex.indexByString('B1')).value =
+        TextCellValue(DateTime.now().toIso8601String().split('T')[0]);
+    sheet.merge(CellIndex.indexByString('A1'), CellIndex.indexByString('B1'));
+
+    int row = 3;
+    // Header
+    sheet.cell(CellIndex.indexByString('A$row')).value =
+        TextCellValue('Agriculteur');
+    sheet.cell(CellIndex.indexByString('B$row')).value =
+        TextCellValue('Téléphone');
+    sheet.cell(CellIndex.indexByString('C$row')).value =
+        TextCellValue('Parcelles');
+    sheet.cell(CellIndex.indexByString('D$row')).value =
+        TextCellValue('Récoltes');
+    sheet.cell(CellIndex.indexByString('E$row')).value =
+        TextCellValue('Total (kg)');
+    sheet.cell(CellIndex.indexByString('F$row')).value =
+        TextCellValue('Montant total (CFA)');
+    row++;
+
+    for (final a in agriculteurs) {
+      final p = parcelles.where((p) => p.agriculteurId == a.id);
+      final r = recoltes.where((r) => r.agriculteurId == a.id);
+      final totalKg = r.fold<double>(0, (s, r) => s + r.quantiteKg);
+      final totalCfa = r.fold<double>(0, (s, r) => s + r.prixTotal);
+
+      sheet.cell(CellIndex.indexByString('A$row'))
+          .value = TextCellValue('${a.prenom} ${a.nom}');
+      sheet.cell(CellIndex.indexByString('B$row'))
+          .value = TextCellValue(a.telephone);
+      sheet.cell(CellIndex.indexByString('C$row'))
+          .value = IntCellValue(p.length);
+      sheet.cell(CellIndex.indexByString('D$row'))
+          .value = IntCellValue(r.length);
+      sheet.cell(CellIndex.indexByString('E$row'))
+          .value = DoubleCellValue(totalKg);
+      sheet.cell(CellIndex.indexByString('F$row'))
+          .value = IntCellValue(totalCfa.toInt());
+      row++;
+    }
+
+    // Summary
+    row++;
+    final totalParcelles = parcelles.length;
+    final totalRecoltes = recoltes.length;
+    final totalKg = recoltes.fold<double>(0, (s, r) => s + r.quantiteKg);
+    final totalCfa = recoltes.fold<double>(0, (s, r) => s + r.prixTotal);
+
+    sheet.cell(CellIndex.indexByString('A$row')).value =
+        TextCellValue('RÉSUMÉ');
+    sheet.cell(CellIndex.indexByString('B$row'))
+        .value = TextCellValue('Total');
+    row++;
+    sheet.cell(CellIndex.indexByString('A$row'))
+        .value = TextCellValue('Agriculteurs');
+    sheet.cell(CellIndex.indexByString('B$row'))
+        .value = IntCellValue(agriculteurs.length);
+    row++;
+    sheet.cell(CellIndex.indexByString('A$row'))
+        .value = TextCellValue('Parcelles');
+    sheet.cell(CellIndex.indexByString('B$row'))
+        .value = IntCellValue(totalParcelles);
+    row++;
+    sheet.cell(CellIndex.indexByString('A$row'))
+        .value = TextCellValue('Récoltes');
+    sheet.cell(CellIndex.indexByString('B$row'))
+        .value = IntCellValue(totalRecoltes);
+    row++;
+    sheet.cell(CellIndex.indexByString('A$row'))
+        .value = TextCellValue('Total kg');
+    sheet.cell(CellIndex.indexByString('B$row'))
+        .value = DoubleCellValue(totalKg);
+    row++;
+    sheet.cell(CellIndex.indexByString('A$row'))
+        .value = TextCellValue('Total CFA');
+    sheet.cell(CellIndex.indexByString('B$row'))
+        .value = IntCellValue(totalCfa.toInt());
+
+    final bytes = excel.encode();
+    if (bytes == null) return;
+
+    final dir = await getTemporaryDirectory();
+    final file = File('${dir.path}/rapport_agriscore.xlsx');
+    await file.writeAsBytes(bytes);
+
+    final now = DateTime.now();
+    await SharePlus.instance.share(
+      ShareParams(
+        files: [XFile(file.path)],
+        subject: 'Rapport AgriScore ${now.year}',
+      ),
+    );
+  }
+
+  Future<void> _exportPdf(
+    List<UserModel> agriculteurs,
+    List<ParcelleModel> parcelles,
+    List<RecolteModel> recoltes,
+  ) async {
+    final doc = pw.Document();
+
+    doc.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(32),
+        build: (ctx) => [
+          pw.Text('Rapport AgriScore',
+              style: pw.TextStyle(
+                  fontSize: 22,
+                  fontWeight: pw.FontWeight.bold,
+                  color: PdfColors.green800)),
+          pw.SizedBox(height: 8),
+          pw.Text(
+              'Généré le ${DateTime.now().toIso8601String().split('T')[0]}'),
+          pw.SizedBox(height: 16),
+          for (final a in agriculteurs) ...[
+            pw.Text('${a.prenom} ${a.nom}',
+                style: pw.TextStyle(
+                    fontSize: 16,
+                    fontWeight: pw.FontWeight.bold)),
+            pw.SizedBox(height: 4),
+            pw.Text('Téléphone: ${a.telephone}'),
+            pw.SizedBox(height: 8),
+            pw.TableHelper.fromTextArray(
+              headers: ['Type', 'Superficie', 'Statut'],
+              data: parcelles
+                  .where((p) => p.agriculteurId == a.id)
+                  .map((p) => [
+                        p.typeCulture,
+                        p.superficieLabel,
+                        p.validee ? 'Validée' : 'En attente',
+                      ])
+                  .toList(),
+              headerStyle: pw.TextStyle(
+                  fontWeight: pw.FontWeight.bold,
+                  color: PdfColors.white),
+              headerDecoration: const pw.BoxDecoration(
+                  color: PdfColors.green700),
+              cellStyle: const pw.TextStyle(fontSize: 10),
+              border: const pw.TableBorder(
+                top: pw.BorderSide(color: PdfColors.grey300),
+                bottom: pw.BorderSide(color: PdfColors.grey300),
+                left: pw.BorderSide(color: PdfColors.grey300),
+                right: pw.BorderSide(color: PdfColors.grey300),
+                horizontalInside: pw.BorderSide(color: PdfColors.grey300),
+                verticalInside: pw.BorderSide(color: PdfColors.grey300),
+              ),
+            ),
+            pw.SizedBox(height: 8),
+            pw.TableHelper.fromTextArray(
+              headers: [
+                'Date',
+                'Quantité (kg)',
+                'Prix/kg',
+                'Total (CFA)',
+                'Statut'
+              ],
+              data: recoltes
+                  .where((r) => r.agriculteurId == a.id)
+                  .map((r) => [
+                        '${r.dateRecolte.day.toString().padLeft(2, '0')}/${r.dateRecolte.month.toString().padLeft(2, '0')}/${r.dateRecolte.year}',
+                        r.quantiteKg.toStringAsFixed(0),
+                        r.prixVente.toStringAsFixed(0),
+                        r.prixTotal.toStringAsFixed(0),
+                        r.statutLabel,
+                      ])
+                  .toList(),
+              headerStyle: pw.TextStyle(
+                  fontWeight: pw.FontWeight.bold,
+                  color: PdfColors.white),
+              headerDecoration: const pw.BoxDecoration(
+                  color: PdfColors.blueGrey700),
+              cellStyle: const pw.TextStyle(fontSize: 10),
+              border: const pw.TableBorder(
+                top: pw.BorderSide(color: PdfColors.grey300),
+                bottom: pw.BorderSide(color: PdfColors.grey300),
+                left: pw.BorderSide(color: PdfColors.grey300),
+                right: pw.BorderSide(color: PdfColors.grey300),
+                horizontalInside: pw.BorderSide(color: PdfColors.grey300),
+                verticalInside: pw.BorderSide(color: PdfColors.grey300),
+              ),
+            ),
+            pw.SizedBox(height: 16),
+            pw.Divider(),
+          ],
+          pw.Text('Résumé',
+              style: pw.TextStyle(
+                  fontSize: 16,
+                  fontWeight: pw.FontWeight.bold)),
+          pw.TableHelper.fromTextArray(
+            headers: ['Indicateur', 'Valeur'],
+            data: [
+              ['Agriculteurs', agriculteurs.length.toString()],
+              ['Parcelles', parcelles.length.toString()],
+              ['Récoltes', recoltes.length.toString()],
+              [
+                'Total kg',
+                recoltes
+                    .fold<double>(0, (s, r) => s + r.quantiteKg)
+                    .toStringAsFixed(0)
+              ],
+              [
+                'Total CFA',
+                recoltes
+                    .fold<double>(0, (s, r) => s + r.prixTotal)
+                    .toStringAsFixed(0)
+              ],
+            ],
+            headerStyle: pw.TextStyle(
+                fontWeight: pw.FontWeight.bold, color: PdfColors.white),
+            headerDecoration:
+                const pw.BoxDecoration(color: PdfColors.green800),
+            cellStyle: const pw.TextStyle(fontSize: 10),
+            border: const pw.TableBorder(
+              top: pw.BorderSide(color: PdfColors.grey300),
+              bottom: pw.BorderSide(color: PdfColors.grey300),
+              left: pw.BorderSide(color: PdfColors.grey300),
+              right: pw.BorderSide(color: PdfColors.grey300),
+              horizontalInside: pw.BorderSide(color: PdfColors.grey300),
+              verticalInside: pw.BorderSide(color: PdfColors.grey300),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    final pdfBytes = await doc.save();
+    await Printing.sharePdf(
+      bytes: pdfBytes,
+      filename: 'rapport_agriscore.pdf',
     );
   }
 
@@ -141,6 +414,48 @@ class _CooperativeDashboardScreenState
           ),
         ],
       ),
+    );
+  }
+}
+
+enum _ExportFormat { text, excel, pdf }
+
+class _ExportFormatDialog extends StatelessWidget {
+  const _ExportFormatDialog();
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Exporter le rapport'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(
+            leading: const Icon(Icons.text_fields, color: AppColors.vertForet),
+            title: const Text('Texte'),
+            subtitle: const Text('Rapport en texte brut'),
+            onTap: () => Navigator.pop(context, _ExportFormat.text),
+          ),
+          ListTile(
+            leading: const Icon(Icons.table_chart, color: AppColors.vertForet),
+            title: const Text('Excel'),
+            subtitle: const Text('Tableau au format .xlsx'),
+            onTap: () => Navigator.pop(context, _ExportFormat.excel),
+          ),
+          ListTile(
+            leading: const Icon(Icons.picture_as_pdf, color: AppColors.rouge),
+            title: const Text('PDF'),
+            subtitle: const Text('Rapport formaté en .pdf'),
+            onTap: () => Navigator.pop(context, _ExportFormat.pdf),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Annuler'),
+        ),
+      ],
     );
   }
 }
