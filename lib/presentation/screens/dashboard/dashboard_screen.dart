@@ -43,7 +43,41 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final auth = context.watch<AuthProvider>();
+    final s = context.watch<LocaleProvider>().strings;
+    final user = auth.currentUser;
+
     return Scaffold(
+      appBar: _selectedIndex == 0
+          ? AppBar(
+              title: Text('${s['home.greeting']!}, ${user?.prenom ?? ''} 👋'),
+              actions: [
+                const SyncIndicator(),
+                const SizedBox(width: 8),
+                IconButton(
+                  icon: const Icon(Icons.notifications_outlined),
+                  onPressed: () => context.push('/notifications'),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.person_outline),
+                  tooltip: s['profile.title']!,
+                  onPressed: () => context.push('/profile'),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.settings_outlined),
+                  tooltip: s['settings.title']!,
+                  onPressed: () => context.push('/settings'),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.logout),
+                  onPressed: () {
+                    auth.logout();
+                    context.go('/login');
+                  },
+                ),
+              ],
+            )
+          : null,
       body: _screens[_selectedIndex],
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _selectedIndex,
@@ -109,165 +143,127 @@ class _DashboardHomeState extends State<_DashboardHome> {
 
   @override
   Widget build(BuildContext context) {
-    final auth = context.watch<AuthProvider>();
     final s = context.watch<LocaleProvider>().strings;
     final scoreProv = context.watch<ScoreProvider>();
     final score = scoreProv.score;
-    final user = auth.currentUser;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text('${s['home.greeting']!}, ${user?.prenom ?? ''} 👋'),
-        actions: [
-          const SyncIndicator(),
-          const SizedBox(width: 8),
-          IconButton(
-            icon: const Icon(Icons.notifications_outlined),
-            onPressed: () {
-              context.push('/notifications');
-            },
-          ),
-          IconButton(
-            icon: const Icon(Icons.person_outline),
-            tooltip: s['profile.title']!,
-            onPressed: () => context.push('/profile'),
-          ),
-          IconButton(
-            icon: const Icon(Icons.settings_outlined),
-            tooltip: s['settings.title']!,
-            onPressed: () => context.push('/settings'),
-          ),
-          IconButton(
-            icon: const Icon(Icons.logout),
-            onPressed: () {
-              auth.logout();
-              context.go('/login');
-            },
-          ),
-        ],
-      ),
-      body: Column(
-        children: [
-          const SyncBanner(),
-          const OfflineBanner(),
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-            // Card score
-            GestureDetector(
-              onTap: () => widget.onNavigateToTab(3),
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [AppColors.vertForet, AppColors.vertCroissance],
-                  ),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: scoreProv.isLoading
-                    ? const Center(
-                        child: CircularProgressIndicator(
-                          color: AppColors.blanc,
-                        ),
-                      )
-                    : Column(
-                        children: [
-                          Text(
-                            s['score.title']!,
-                            style: const TextStyle(color: AppColors.blanc, fontSize: 14),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            '${score?.valeur ?? 0}',
-                            style: const TextStyle(
-                              color: AppColors.or,
-                              fontSize: 56,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          const Text(
-                            '/ 1000',
-                            style: TextStyle(color: AppColors.blanc),
-                          ),
-                          const SizedBox(height: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: score != null && score.valeur >= 700
-                                  ? Colors.green.shade300
-                                  : score != null && score.valeur >= 400
-                                      ? Colors.orange.shade300
-                                      : Colors.red.shade300,
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: Text(
-                              score?.niveauLabel ?? '...',
-                              style: const TextStyle(color: AppColors.blanc),
-                            ),
-                          ),
-                        ],
-                      ),
-              ),
-            ),
-            const SizedBox(height: 24),
-
-            // Actions rapides
-            const Text(
-              'Actions rapides',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 12),
-            GridView.count(
-              crossAxisCount: 2,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              crossAxisSpacing: 12,
-              mainAxisSpacing: 12,
-              childAspectRatio: 1.4,
+    return Column(
+      children: [
+        const SyncBanner(),
+        const OfflineBanner(),
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _ActionCard(
-                  icon: Icons.add_circle,
-                  label: 'Saisir récolte',
-                  color: AppColors.vertForet,
-                  onTap: () {
-                    context.push('/add-recolte');
-                  },
-                ),
-                _ActionCard(
-                  icon: Icons.landscape,
-                  label: s['parcelle.title']!,
-                  color: AppColors.vertCroissance,
-                  onTap: () => widget.onNavigateToTab(1),
-                ),
-                _ActionCard(
-                  icon: Icons.request_page,
-                  label: 'Demander crédit',
-                  color: AppColors.or,
-                  onTap: () {
-                    context.push('/add-credit');
-                  },
-                ),
-                _ActionCard(
-                  icon: Icons.bar_chart,
-                  label: 'Voir mon score',
-                  color: Colors.blueGrey,
+                // Card score
+                GestureDetector(
                   onTap: () => widget.onNavigateToTab(3),
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [AppColors.vertForet, AppColors.vertCroissance],
+                      ),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: scoreProv.isLoading
+                        ? const Center(
+                            child: CircularProgressIndicator(
+                              color: AppColors.blanc,
+                            ),
+                          )
+                        : Column(
+                            children: [
+                              Text(
+                                s['score.title']!,
+                                style: const TextStyle(color: AppColors.blanc, fontSize: 14),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                '${score?.valeur ?? 0}',
+                                style: const TextStyle(
+                                  color: AppColors.or,
+                                  fontSize: 56,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              const Text(
+                                '/ 1000',
+                                style: TextStyle(color: AppColors.blanc),
+                              ),
+                              const SizedBox(height: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: score != null && score.valeur >= 700
+                                      ? Colors.green.shade300
+                                      : score != null && score.valeur >= 400
+                                          ? Colors.orange.shade300
+                                          : Colors.red.shade300,
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: Text(
+                                  score?.niveauLabel ?? '...',
+                                  style: const TextStyle(color: AppColors.blanc),
+                                ),
+                              ),
+                            ],
+                          ),
+                  ),
+                ),
+                const SizedBox(height: 24),
+
+                // Actions rapides
+                const Text(
+                  'Actions rapides',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 12),
+                GridView.count(
+                  crossAxisCount: 2,
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  crossAxisSpacing: 12,
+                  mainAxisSpacing: 12,
+                  childAspectRatio: 1.4,
+                  children: [
+                    _ActionCard(
+                      icon: Icons.add_circle,
+                      label: 'Saisir récolte',
+                      color: AppColors.vertForet,
+                      onTap: () => context.push('/add-recolte'),
+                    ),
+                    _ActionCard(
+                      icon: Icons.landscape,
+                      label: s['parcelle.title']!,
+                      color: AppColors.vertCroissance,
+                      onTap: () => widget.onNavigateToTab(1),
+                    ),
+                    _ActionCard(
+                      icon: Icons.request_page,
+                      label: 'Demander crédit',
+                      color: AppColors.or,
+                      onTap: () => context.push('/add-credit'),
+                    ),
+                    _ActionCard(
+                      icon: Icons.bar_chart,
+                      label: 'Voir mon score',
+                      color: Colors.blueGrey,
+                      onTap: () => widget.onNavigateToTab(3),
+                    ),
+                  ],
                 ),
               ],
-            ),
-          ],
             ),
           ),
         ),
       ],
-    ),
     );
   }
 }
