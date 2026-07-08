@@ -22,6 +22,7 @@ import '../../presentation/screens/recolte/recolte_screen.dart';
 import '../../presentation/screens/recolte/recolte_history_screen.dart';
 import '../../presentation/screens/splash/splash_screen.dart';
 import '../../presentation/screens/score/score_history_screen.dart';
+import '../../presentation/screens/chat/chat_screen.dart';
 
 final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>();
 
@@ -152,6 +153,13 @@ final GoRouter appRouter = GoRouter(
     GoRoute(
       path: '/admin-dashboard',
       builder: (context, state) => const CooperativeDashboardScreen(),
+    ),
+    GoRoute(
+      path: '/chat',
+      builder: (context, state) {
+        final convId = state.extra as String?;
+        return ChatScreen(conversationId: convId ?? '');
+      },
     ),
   ],
 );

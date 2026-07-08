@@ -8,9 +8,11 @@ import '../../../providers/parcelle_provider.dart';
 import '../../../providers/recolte_provider.dart';
 import '../../../providers/score_provider.dart';
 import '../../../providers/locale_provider.dart';
+import '../../../providers/chat_provider.dart';
 import '../credits/credits_screen.dart';
 import '../exploitation/exploitation_screen.dart';
 import '../score/score_screen.dart';
+import '../chat/chat_screen.dart';
 import '../../widgets/offline_banner.dart';
 import '../../widgets/sync_indicator.dart';
 
@@ -38,6 +40,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       const ExploitationScreen(),
       const CreditsScreen(),
       const ScoreScreen(),
+      const ChatListScreen(),
     ];
   }
 
@@ -85,22 +88,32 @@ class _DashboardScreenState extends State<DashboardScreen> {
         selectedItemColor: AppColors.vertForet,
         unselectedItemColor: Colors.grey,
         type: BottomNavigationBarType.fixed,
-        items: const [
-          BottomNavigationBarItem(
+        items: [
+          const BottomNavigationBarItem(
             icon: Icon(Icons.dashboard),
             label: 'Accueil',
           ),
-          BottomNavigationBarItem(
+          const BottomNavigationBarItem(
             icon: Icon(Icons.landscape),
             label: 'Parcelles',
           ),
-          BottomNavigationBarItem(
+          const BottomNavigationBarItem(
             icon: Icon(Icons.account_balance),
             label: 'Crédits',
           ),
-          BottomNavigationBarItem(
+          const BottomNavigationBarItem(
             icon: Icon(Icons.bar_chart),
             label: 'Mon Score',
+          ),
+          BottomNavigationBarItem(
+            icon: context.watch<ChatProvider>().totalUnread > 0
+                ? Badge(
+                    isLabelVisible: true,
+                    label: Text('${context.watch<ChatProvider>().totalUnread}'),
+                    child: const Icon(Icons.chat_bubble_outline),
+                  )
+                : const Icon(Icons.chat_bubble_outline),
+            label: 'Chat',
           ),
         ],
       ),

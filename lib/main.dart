@@ -13,6 +13,7 @@ import 'providers/recolte_provider.dart';
 import 'providers/score_provider.dart';
 import 'providers/sync_provider.dart';
 import 'providers/theme_provider.dart';
+import 'providers/chat_provider.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -52,6 +53,7 @@ class AgriScoreApp extends StatelessWidget {
           sp.init();
           return sp;
         }),
+        ChangeNotifierProvider(create: (_) => ChatProvider()),
       ],
       child: Consumer<ThemeProvider>(
         builder: (context, themeProv, _) => MaterialApp.router(

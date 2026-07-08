@@ -14,14 +14,18 @@ import 'package:share_plus/share_plus.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../data/models/parcelle_model.dart';
 import '../../../data/models/recolte_model.dart';
+import '../../../data/models/report_model.dart';
 import '../../../data/models/user_model.dart';
 import '../../../data/services/local_storage_service.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/parcelle_provider.dart';
 import '../../../providers/recolte_provider.dart';
 import '../../../providers/score_provider.dart';
+import '../../../providers/chat_provider.dart';
 import '../../widgets/offline_banner.dart';
 import '../../widgets/validation_card.dart';
+import '../chat/chat_screen.dart';
+import 'reports_screen.dart';
 
 class CooperativeDashboardScreen extends StatefulWidget {
   const CooperativeDashboardScreen({super.key});
@@ -35,6 +39,7 @@ class _CooperativeDashboardScreenState
     extends State<CooperativeDashboardScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
+  int _navIndex = 0;
 
   @override
   void initState() {
@@ -50,6 +55,39 @@ class _CooperativeDashboardScreenState
   void dispose() {
     _tabController.dispose();
     super.dispose();
+  }
+
+  String _buildReportContent(
+    List<UserModel> agriculteurs,
+    List<ParcelleModel> parcelles,
+    List<RecolteModel> recoltes,
+  ) {
+    final buf = StringBuffer();
+    buf.writeln('=== RAPPORT AGRISCORE ===');
+    buf.writeln('Date: ${DateTime.now().toIso8601String().split('T')[0]}');
+    buf.writeln('');
+
+    for (final a in agriculteurs) {
+      buf.writeln('--- ${a.prenom} ${a.nom} ---');
+      buf.writeln('Téléphone: ${a.telephone}');
+      final p = parcelles.where((p) => p.agriculteurId == a.id);
+      buf.writeln('Parcelles: ${p.length}');
+      for (final parc in p) {
+        buf.writeln('  - ${parc.typeCulture} (${parc.superficieLabel})');
+      }
+      final r = recoltes.where((r) => r.agriculteurId == a.id);
+      final total = r.fold<double>(0, (sum, r) => sum + r.quantiteKg);
+      buf.writeln('Récoltes: ${r.length} (Total: ${total.toStringAsFixed(0)} kg)');
+      buf.writeln('');
+    }
+
+    final totalKg = recoltes.fold<double>(0, (s, r) => s + r.quantiteKg);
+    buf.writeln('=== RÉSUMÉ ===');
+    buf.writeln('Total agriculteurs: ${agriculteurs.length}');
+    buf.writeln('Total parcelles: ${parcelles.length}');
+    buf.writeln('Total récoltes: ${recoltes.length}');
+    buf.writeln('Total quantité: ${totalKg.toStringAsFixed(0)} kg');
+    return buf.toString();
   }
 
   Future<void> _exportReport() async {
@@ -69,6 +107,16 @@ class _CooperativeDashboardScreenState
     }
 
     try {
+      final content = _buildReportContent(agriculteurs, parcelles, recoltes);
+      final formatLabel = format.name;
+      await LocalStorageService.saveReport(ReportModel(
+        id: DateTime.now().microsecondsSinceEpoch.toString(),
+        title: 'Rapport AgriScore - ${DateTime.now().toIso8601String().split('T')[0]}',
+        format: formatLabel,
+        content: content,
+        date: DateTime.now(),
+      ));
+
       switch (format) {
         case _ExportFormat.text:
           await _exportText(agriculteurs, parcelles, recoltes);
@@ -78,9 +126,10 @@ class _CooperativeDashboardScreenState
           await _exportPdf(agriculteurs, parcelles, recoltes);
       }
       if (mounted) {
+        setState(() => _navIndex = 2);
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Rapport exporté avec succès'),
+            content: Text('Rapport envoyé dans la boîte de réception'),
             backgroundColor: AppColors.vertForet,
           ),
         );
@@ -102,39 +151,9 @@ class _CooperativeDashboardScreenState
     List<ParcelleModel> parcelles,
     List<RecolteModel> recoltes,
   ) async {
-    final buf = StringBuffer();
-    buf.writeln('=== RAPPORT AGRISCORE ===');
-    final now = DateTime.now();
-    buf.writeln(
-        'Date: ${now.day.toString().padLeft(2, '0')}/${now.month.toString().padLeft(2, '0')}/${now.year}');
-    buf.writeln('');
-
-    for (final a in agriculteurs) {
-      buf.writeln('--- ${a.prenom} ${a.nom} ---');
-      buf.writeln('Téléphone: ${a.telephone}');
-      final p = parcelles.where((p) => p.agriculteurId == a.id);
-      buf.writeln('Parcelles: ${p.length}');
-      for (final parc in p) {
-        buf.writeln('  - ${parc.typeCulture} (${parc.superficieLabel})');
-      }
-      final r = recoltes.where((r) => r.agriculteurId == a.id);
-      final total = r.fold<double>(0, (sum, r) => sum + r.quantiteKg);
-      buf.writeln(
-          'Récoltes: ${r.length} (Total: ${total.toStringAsFixed(0)} kg)');
-      buf.writeln('');
-    }
-
-    final totalParcelles = parcelles.length;
-    final totalRecoltes = recoltes.length;
-    final totalKg = recoltes.fold<double>(0, (s, r) => s + r.quantiteKg);
-    buf.writeln('=== RÉSUMÉ ===');
-    buf.writeln('Total agriculteurs: ${agriculteurs.length}');
-    buf.writeln('Total parcelles: $totalParcelles');
-    buf.writeln('Total récoltes: $totalRecoltes');
-    buf.writeln('Total quantité: ${totalKg.toStringAsFixed(0)} kg');
-
+    final content = _buildReportContent(agriculteurs, parcelles, recoltes);
     await SharePlus.instance.share(
-      ShareParams(text: buf.toString(), subject: 'Rapport AgriScore'),
+      ShareParams(text: content, subject: 'Rapport AgriScore'),
     );
   }
 
@@ -384,57 +403,120 @@ class _CooperativeDashboardScreenState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Coopérative'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.person_outline),
-            tooltip: 'Mon profil',
-            onPressed: () => context.push('/profile'),
-          ),
-          IconButton(
-            icon: const Icon(Icons.settings_outlined),
-            tooltip: 'Paramètres',
-            onPressed: () => context.push('/settings'),
-          ),
-          IconButton(
-            icon: const Icon(Icons.share),
-            tooltip: 'Exporter le rapport',
-            onPressed: _exportReport,
-          ),
-          IconButton(
-            icon: const Icon(Icons.logout),
-            tooltip: 'Déconnexion',
-            onPressed: () {
-              context.read<AuthProvider>().logout();
-              context.go('/login');
-            },
-          ),
-        ],
-        bottom: TabBar(
-          controller: _tabController,
-          indicatorColor: AppColors.blanc,
-          labelColor: AppColors.blanc,
-          unselectedLabelColor: AppColors.blanc.withValues(alpha: 0.6),
-          tabs: const [
-            Tab(icon: Icon(Icons.dashboard), text: 'Vue d\'ensemble'),
-            Tab(icon: Icon(Icons.people), text: 'Membres'),
-            Tab(icon: Icon(Icons.verified), text: 'Validations'),
-          ],
-        ),
-      ),
-      body: Column(
-        children: [
-          const OfflineBanner(),
-          Expanded(
-            child: TabBarView(
-              controller: _tabController,
-              children: [
-                _OverviewTab(),
-                _MembersTab(),
-                _ValidationTab(),
+      appBar: _navIndex == 0
+          ? AppBar(
+              title: const Text('Coopérative'),
+              actions: [
+                IconButton(
+                  icon: const Icon(Icons.person_outline),
+                  tooltip: 'Mon profil',
+                  onPressed: () => context.push('/profile'),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.settings_outlined),
+                  tooltip: 'Paramètres',
+                  onPressed: () => context.push('/settings'),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.share),
+                  tooltip: 'Exporter le rapport',
+                  onPressed: _exportReport,
+                ),
+                IconButton(
+                  icon: const Icon(Icons.logout),
+                  tooltip: 'Déconnexion',
+                  onPressed: () {
+                    context.read<AuthProvider>().logout();
+                    context.go('/login');
+                  },
+                ),
               ],
-            ),
+              bottom: TabBar(
+                controller: _tabController,
+                indicatorColor: AppColors.blanc,
+                labelColor: AppColors.blanc,
+                unselectedLabelColor: AppColors.blanc.withValues(alpha: 0.6),
+                tabs: const [
+                  Tab(icon: Icon(Icons.dashboard), text: 'Vue d\'ensemble'),
+                  Tab(icon: Icon(Icons.people), text: 'Membres'),
+                  Tab(icon: Icon(Icons.verified), text: 'Validations'),
+                ],
+              ),
+            )
+          : _navIndex == 1
+              ? AppBar(
+                  title: const Text('Chat'),
+                  actions: [
+                    IconButton(
+                      icon: const Icon(Icons.person_outline),
+                      tooltip: 'Mon profil',
+                      onPressed: () => context.push('/profile'),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.settings_outlined),
+                      tooltip: 'Paramètres',
+                      onPressed: () => context.push('/settings'),
+                    ),
+                  ],
+                )
+              : AppBar(
+                  title: const Text('Boîte de réception'),
+                  actions: [
+                    IconButton(
+                      icon: const Icon(Icons.person_outline),
+                      tooltip: 'Mon profil',
+                      onPressed: () => context.push('/profile'),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.settings_outlined),
+                      tooltip: 'Paramètres',
+                      onPressed: () => context.push('/settings'),
+                    ),
+                  ],
+                ),
+      body: _navIndex == 0
+          ? Column(
+              children: [
+                const OfflineBanner(),
+                Expanded(
+                  child: TabBarView(
+                    controller: _tabController,
+                    children: [
+                      _OverviewTab(),
+                      _MembersTab(),
+                      _ValidationTab(),
+                    ],
+                  ),
+                ),
+              ],
+            )
+          : _navIndex == 1
+              ? const ChatListScreen()
+              : const ReportsScreen(),
+      bottomNavigationBar: BottomNavigationBar(
+        currentIndex: _navIndex,
+        onTap: (i) => setState(() => _navIndex = i),
+        selectedItemColor: AppColors.vertForet,
+        unselectedItemColor: Colors.grey,
+        type: BottomNavigationBarType.fixed,
+        items: [
+          const BottomNavigationBarItem(
+            icon: Icon(Icons.dashboard),
+            label: 'Dashboard',
+          ),
+          const BottomNavigationBarItem(
+            icon: Icon(Icons.inbox),
+            label: 'Rapports',
+          ),
+          BottomNavigationBarItem(
+            icon: context.watch<ChatProvider>().totalUnread > 0
+                ? Badge(
+                    isLabelVisible: true,
+                    label: Text('${context.watch<ChatProvider>().totalUnread}'),
+                    child: const Icon(Icons.chat_bubble_outline),
+                  )
+                : const Icon(Icons.chat_bubble_outline),
+            label: 'Chat',
           ),
         ],
       ),
@@ -873,7 +955,14 @@ class _MemberCard extends StatelessWidget {
 // ============================================================
 // TAB 3: Validations
 // ============================================================
-class _ValidationTab extends StatelessWidget {
+class _ValidationTab extends StatefulWidget {
+  @override
+  State<_ValidationTab> createState() => _ValidationTabState();
+}
+
+class _ValidationTabState extends State<_ValidationTab> {
+  int _filterIndex = 0;
+
   @override
   Widget build(BuildContext context) {
     final recolteProv = context.watch<RecolteProvider>();
@@ -884,30 +973,31 @@ class _ValidationTab extends StatelessWidget {
     final parcellesEnAttente =
         parcelleProv.parcelles.where((p) => !p.validee).toList();
 
-    return DefaultTabController(
-      length: 2,
-      child: Column(
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Row(
-              children: [
-                _FilterChip(
-                  label: 'Récoltes (${recoltesEnAttente.length})',
-                  selected: true,
-                ),
-                const SizedBox(width: 8),
-                _FilterChip(
-                  label: 'Parcelles (${parcellesEnAttente.length})',
-                  selected: false,
-                ),
-              ],
-            ),
+    return Column(
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: Row(
+            children: [
+              _FilterChip(
+                label: 'Récoltes (${recoltesEnAttente.length})',
+                selected: _filterIndex == 0,
+                onTap: () => setState(() => _filterIndex = 0),
+              ),
+              const SizedBox(width: 8),
+              _FilterChip(
+                label: 'Parcelles (${parcellesEnAttente.length})',
+                selected: _filterIndex == 1,
+                onTap: () => setState(() => _filterIndex = 1),
+              ),
+            ],
           ),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
+        ),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              if (_filterIndex == 0) ...[
                 if (recoltesEnAttente.isNotEmpty) ...[
                   const Text('Récoltes à valider',
                       style: TextStyle(
@@ -916,8 +1006,9 @@ class _ValidationTab extends StatelessWidget {
                   ...recoltesEnAttente
                       .map((r) => ValidationCard(recolte: r)),
                 ],
+              ],
+              if (_filterIndex == 1) ...[
                 if (parcellesEnAttente.isNotEmpty) ...[
-                  const SizedBox(height: 16),
                   const Text('Parcelles à valider',
                       style: TextStyle(
                           fontWeight: FontWeight.bold, fontSize: 16)),
@@ -949,23 +1040,24 @@ class _ValidationTab extends StatelessWidget {
                         ),
                       )),
                 ],
-                if (recoltesEnAttente.isEmpty && parcellesEnAttente.isEmpty)
-                  const Center(
-                    child: Column(
-                      children: [
-                        SizedBox(height: 48),
-                        Icon(Icons.check_circle,
-                            size: 64, color: AppColors.vertForet),
-                        SizedBox(height: 12),
-                        Text('Tout est validé'),
-                      ],
-                    ),
-                  ),
               ],
-            ),
+              if ((_filterIndex == 0 && recoltesEnAttente.isEmpty) ||
+                  (_filterIndex == 1 && parcellesEnAttente.isEmpty))
+                const Center(
+                  child: Column(
+                    children: [
+                      SizedBox(height: 48),
+                      Icon(Icons.check_circle,
+                          size: 64, color: AppColors.vertForet),
+                      SizedBox(height: 12),
+                      Text('Tout est validé'),
+                    ],
+                  ),
+                ),
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -983,24 +1075,32 @@ class _ValidationTab extends StatelessWidget {
 class _FilterChip extends StatelessWidget {
   final String label;
   final bool selected;
+  final VoidCallback? onTap;
 
-  const _FilterChip({required this.label, required this.selected});
+  const _FilterChip({
+    required this.label,
+    required this.selected,
+    this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      decoration: BoxDecoration(
-        color: selected ? AppColors.vertForet : Colors.transparent,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.vertForet),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          color: selected ? AppColors.blanc : AppColors.vertForet,
-          fontWeight: FontWeight.w600,
-          fontSize: 12,
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        decoration: BoxDecoration(
+          color: selected ? AppColors.vertForet : Colors.transparent,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: AppColors.vertForet),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: selected ? AppColors.blanc : AppColors.vertForet,
+            fontWeight: FontWeight.w600,
+            fontSize: 12,
+          ),
         ),
       ),
     );

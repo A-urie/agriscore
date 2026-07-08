@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:hive_flutter/hive_flutter.dart';
+import '../models/report_model.dart';
 import '../models/user_model.dart';
 import '../mock/mock_data.dart';
 
@@ -88,6 +89,20 @@ class LocalStorageService {
 
   static List<Map<String, dynamic>>? getUsers() => getJsonList(_usersKey);
 
+  /// Retourne tous les utilisateurs (mock + stockés, tous rôles confondus)
+  static List<UserModel> getAllUsers() {
+    final all = MockData.tousLesUtilisateurs;
+    final stored = getUsers();
+    if (stored == null) return all;
+    final registered = stored.map((j) => UserModel.fromJson(j)).toList();
+    for (final r in registered) {
+      if (!all.any((a) => a.id == r.id)) {
+        all.add(r);
+      }
+    }
+    return all;
+  }
+
   static Future<void> deleteUser(String id) async {
     final users = getJsonList(_usersKey) ?? [];
     users.removeWhere((u) => u['id'] == id);
@@ -140,6 +155,27 @@ class LocalStorageService {
 
   static Future<void> _saveSyncQueue(List<Map<String, dynamic>> queue) async {
     await _box.put(_syncQueueKey, jsonEncode(queue));
+  }
+
+  // --- Reports ---
+  static const String _reportsKey = 'reports';
+
+  static Future<void> saveReport(ReportModel report) async {
+    final list = getJsonList(_reportsKey) ?? [];
+    list.insert(0, report.toJson());
+    await saveJsonList(_reportsKey, list);
+  }
+
+  static List<ReportModel> getReports() {
+    final raw = getJsonList(_reportsKey);
+    if (raw == null) return [];
+    return raw.map((j) => ReportModel.fromJson(j)).toList();
+  }
+
+  static Future<void> deleteReport(String id) async {
+    final list = getJsonList(_reportsKey) ?? [];
+    list.removeWhere((r) => r['id'] == id);
+    await saveJsonList(_reportsKey, list);
   }
 
   // --- Delete key ---

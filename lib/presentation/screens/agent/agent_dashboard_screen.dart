@@ -10,6 +10,9 @@ import '../../../providers/auth_provider.dart';
 import '../../../providers/parcelle_provider.dart';
 import '../../../providers/recolte_provider.dart';
 import '../../../providers/locale_provider.dart';
+import '../../../providers/chat_provider.dart';
+import '../chat/chat_screen.dart';
+import '../map/map_screen.dart';
 import '../../widgets/offline_banner.dart';
 import '../../widgets/validation_card.dart';
 
@@ -21,6 +24,7 @@ class AgentDashboardScreen extends StatefulWidget {
 }
 
 class _AgentDashboardScreenState extends State<AgentDashboardScreen> {
+  int _navIndex = 0;
   int _selectedTab = 0;
 
   @override
@@ -100,6 +104,80 @@ class _AgentDashboardScreenState extends State<AgentDashboardScreen> {
     );
   }
 
+  Widget _buildBody(
+    RecolteProvider recolteProv,
+    ParcelleProvider parcelleProv,
+    List<RecolteModel> recoltesEnAttente,
+    List<ParcelleModel> parcellesEnAttente,
+  ) {
+    if (_navIndex == 1) return const MapScreen();
+    if (_navIndex == 2) return const ChatListScreen();
+
+    return Column(
+      children: [
+        const OfflineBanner(),
+        // Statistiques rapides
+        Container(
+          padding: const EdgeInsets.all(16),
+          color: AppColors.vertForet.withValues(alpha: 0.05),
+          child: Row(
+            children: [
+              _StatBadge(
+                icon: Icons.grass,
+                label: 'Récoltes',
+                count: recoltesEnAttente.length,
+                color: AppColors.orange,
+              ),
+              const SizedBox(width: 12),
+              _StatBadge(
+                icon: Icons.landscape,
+                label: 'Parcelles',
+                count: parcellesEnAttente.length,
+                color: AppColors.orange,
+              ),
+              const SizedBox(width: 12),
+              _StatBadge(
+                icon: Icons.check_circle,
+                label: 'Validés',
+                count: recolteProv.nombreRecoltesValidees,
+                color: AppColors.vertForet,
+              ),
+            ],
+          ),
+        ),
+        // Filtres
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: Row(
+            children: [
+              _FilterChip(
+                label: 'Récoltes',
+                selected: _selectedTab == 0,
+                onTap: () => setState(() => _selectedTab = 0),
+              ),
+              const SizedBox(width: 8),
+              _FilterChip(
+                label: 'Parcelles',
+                selected: _selectedTab == 1,
+                onTap: () => setState(() => _selectedTab = 1),
+              ),
+            ],
+          ),
+        ),
+        // Liste
+        Expanded(
+          child: _selectedTab == 0
+              ? _RecoltesValidationList(
+                  recoltes: recoltesEnAttente,
+                )
+              : _ParcellesValidationList(
+                  parcelles: parcellesEnAttente,
+                ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = context.watch<LocaleProvider>().strings;
@@ -142,73 +220,42 @@ class _AgentDashboardScreenState extends State<AgentDashboardScreen> {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: AppColors.vertForet,
-        icon: const Icon(Icons.person_add, color: AppColors.blanc),
-        label: Text(s['agent.add_farmer']!,
-            style: const TextStyle(color: AppColors.blanc)),
-        onPressed: () => _selectFarmerAndAdd(context),
-      ),
-      body: Column(
-        children: [
-          const OfflineBanner(),
-          // Statistiques rapides
-          Container(
-            padding: const EdgeInsets.all(16),
-            color: AppColors.vertForet.withValues(alpha: 0.05),
-            child: Row(
-              children: [
-                _StatBadge(
-                  icon: Icons.grass,
-                  label: 'Récoltes',
-                  count: recoltesEnAttente.length,
-                  color: AppColors.orange,
-                ),
-                const SizedBox(width: 12),
-                _StatBadge(
-                  icon: Icons.landscape,
-                  label: 'Parcelles',
-                  count: parcellesEnAttente.length,
-                  color: AppColors.orange,
-                ),
-                const SizedBox(width: 12),
-                _StatBadge(
-                  icon: Icons.check_circle,
-                  label: 'Validés',
-                  count: recolteProv.nombreRecoltesValidees,
-                  color: AppColors.vertForet,
-                ),
-              ],
-            ),
+      floatingActionButton: _navIndex == 0
+          ? FloatingActionButton.extended(
+              backgroundColor: AppColors.vertForet,
+              icon: const Icon(Icons.person_add, color: AppColors.blanc),
+              label: Text(s['agent.add_farmer']!,
+                  style: const TextStyle(color: AppColors.blanc)),
+              onPressed: () => _selectFarmerAndAdd(context),
+            )
+          : null,
+      body: _buildBody(recolteProv, parcelleProv, recoltesEnAttente,
+          parcellesEnAttente),
+      bottomNavigationBar: BottomNavigationBar(
+        currentIndex: _navIndex,
+        onTap: (i) => setState(() => _navIndex = i),
+        selectedItemColor: AppColors.vertForet,
+        unselectedItemColor: Colors.grey,
+        type: BottomNavigationBarType.fixed,
+        items: [
+          const BottomNavigationBarItem(
+            icon: Icon(Icons.verified),
+            label: 'Validations',
           ),
-          // Filtres
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Row(
-              children: [
-                _FilterChip(
-                  label: 'Récoltes',
-                  selected: _selectedTab == 0,
-                  onTap: () => setState(() => _selectedTab = 0),
-                ),
-                const SizedBox(width: 8),
-                _FilterChip(
-                  label: 'Parcelles',
-                  selected: _selectedTab == 1,
-                  onTap: () => setState(() => _selectedTab = 1),
-                ),
-              ],
-            ),
+          const BottomNavigationBarItem(
+            icon: Icon(Icons.map),
+            label: 'Carte',
           ),
-          // Liste
-          Expanded(
-            child: _selectedTab == 0
-                ? _RecoltesValidationList(
-                    recoltes: recoltesEnAttente,
+          BottomNavigationBarItem(
+            icon: context.watch<ChatProvider>().totalUnread > 0
+                ? Badge(
+                    isLabelVisible: true,
+                    label:
+                        Text('${context.watch<ChatProvider>().totalUnread}'),
+                    child: const Icon(Icons.chat_bubble_outline),
                   )
-                : _ParcellesValidationList(
-                    parcelles: parcellesEnAttente,
-                  ),
+                : const Icon(Icons.chat_bubble_outline),
+            label: 'Chat',
           ),
         ],
       ),
