@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
+import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../providers/auth_provider.dart';
 import '../../../providers/parcelle_provider.dart';
 import '../../widgets/offline_banner.dart';
 
@@ -30,7 +32,19 @@ class _MapScreenState extends State<MapScreen> {
         (p) => p.latitude != 0 || p.longitude != 0);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Carte des parcelles')),
+      appBar: AppBar(
+        title: const Text('Carte des parcelles'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.logout),
+            tooltip: 'Déconnexion',
+            onPressed: () {
+              context.read<AuthProvider>().logout();
+              context.go('/login');
+            },
+          ),
+        ],
+      ),
       body: Column(
         children: [
           const OfflineBanner(),

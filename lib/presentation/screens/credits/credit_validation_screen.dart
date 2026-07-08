@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../data/models/credit_model.dart';
+import '../../../providers/auth_provider.dart';
 import '../../../providers/credit_provider.dart';
 import '../../widgets/offline_banner.dart';
 
@@ -108,6 +109,14 @@ class _CreditValidationScreenState extends State<CreditValidationScreen>
             icon: const Icon(Icons.settings_outlined),
             tooltip: 'Paramètres',
             onPressed: () => context.push('/settings'),
+          ),
+          IconButton(
+            icon: const Icon(Icons.logout),
+            tooltip: 'Déconnexion',
+            onPressed: () {
+              context.read<AuthProvider>().logout();
+              context.go('/login');
+            },
           ),
         ],
         bottom: TabBar(

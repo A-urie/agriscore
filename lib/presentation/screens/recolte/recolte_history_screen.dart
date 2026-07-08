@@ -1,5 +1,6 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/theme/app_theme.dart';
@@ -34,7 +35,19 @@ class _RecolteHistoryScreenState extends State<RecolteHistoryScreen> {
     final validees = recoltes.where((r) => r.estValidee).toList();
 
     return Scaffold(
-      appBar: AppBar(title: Text(s['recolte.title']!)),
+      appBar: AppBar(
+        title: Text(s['recolte.title']!),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.logout),
+            tooltip: 'Déconnexion',
+            onPressed: () {
+              context.read<AuthProvider>().logout();
+              context.go('/login');
+            },
+          ),
+        ],
+      ),
       body: recolteProv.isLoading
           ? const Center(child: CircularProgressIndicator())
           : recoltes.isEmpty

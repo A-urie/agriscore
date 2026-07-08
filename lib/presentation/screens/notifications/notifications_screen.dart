@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../providers/auth_provider.dart';
 import '../../../providers/locale_provider.dart';
 
 class NotificationsScreen extends StatelessWidget {
@@ -63,6 +65,16 @@ class NotificationsScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         title: Text(s['home.notifications']!),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.logout),
+            tooltip: 'Déconnexion',
+            onPressed: () {
+              context.read<AuthProvider>().logout();
+              context.go('/login');
+            },
+          ),
+        ],
       ),
       body: _demoNotifications.isEmpty
           ? const Center(

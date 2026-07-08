@@ -74,6 +74,14 @@ class _RecolteListScreenState extends State<RecolteListScreen> {
               tooltip: 'Statistiques',
             ),
           ],
+          IconButton(
+            icon: const Icon(Icons.logout),
+            tooltip: 'Déconnexion',
+            onPressed: () {
+              context.read<AuthProvider>().logout();
+              context.go('/login');
+            },
+          ),
         ],
       ),
       floatingActionButton: FloatingActionButton(

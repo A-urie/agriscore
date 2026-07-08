@@ -66,7 +66,19 @@ class _CreditsScreenState extends State<CreditsScreen> {
     final creditProv = context.watch<CreditProvider>();
 
     return Scaffold(
-      appBar: AppBar(title: Text(s['credit.title']!)),
+      appBar: AppBar(
+        title: Text(s['credit.title']!),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.logout),
+            tooltip: 'Déconnexion',
+            onPressed: () {
+              context.read<AuthProvider>().logout();
+              context.go('/login');
+            },
+          ),
+        ],
+      ),
       floatingActionButton: FloatingActionButton.extended(
         backgroundColor: AppColors.vertForet,
         icon: const Icon(Icons.add, color: AppColors.blanc),

@@ -52,6 +52,14 @@ class _ScoreScreenState extends State<ScoreScreen> {
             tooltip: s['score.history']!,
             onPressed: () => context.push('/score-history'),
           ),
+          IconButton(
+            icon: const Icon(Icons.logout),
+            tooltip: 'Déconnexion',
+            onPressed: () {
+              context.read<AuthProvider>().logout();
+              context.go('/login');
+            },
+          ),
         ],
       ),
       body: scoreProv.isLoading || score == null

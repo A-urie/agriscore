@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../providers/auth_provider.dart';
 import '../../../providers/locale_provider.dart';
 import '../../../providers/theme_provider.dart';
 import '../../../data/services/local_storage_service.dart';
@@ -53,7 +54,19 @@ class SettingsScreen extends StatelessWidget {
     final s = locale.strings;
 
     return Scaffold(
-      appBar: AppBar(title: Text(s['settings.title']!)),
+      appBar: AppBar(
+        title: Text(s['settings.title']!),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.logout),
+            tooltip: 'Déconnexion',
+            onPressed: () {
+              context.read<AuthProvider>().logout();
+              context.go('/login');
+            },
+          ),
+        ],
+      ),
       body: Column(
         children: [
           const OfflineBanner(),

@@ -1,7 +1,9 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../providers/auth_provider.dart';
 import '../../../providers/score_provider.dart';
 
 class ScoreHistoryScreen extends StatefulWidget {
@@ -27,7 +29,19 @@ class _ScoreHistoryScreenState extends State<ScoreHistoryScreen> {
     final score = scoreProv.score;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Évolution du score')),
+      appBar: AppBar(
+        title: const Text('Évolution du score'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.logout),
+            tooltip: 'Déconnexion',
+            onPressed: () {
+              context.read<AuthProvider>().logout();
+              context.go('/login');
+            },
+          ),
+        ],
+      ),
       body: history.isEmpty
           ? Center(
               child: Column(

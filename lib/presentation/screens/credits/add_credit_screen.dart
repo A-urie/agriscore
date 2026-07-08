@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/theme/app_theme.dart';
@@ -79,7 +80,19 @@ class _AddCreditScreenState extends State<AddCreditScreen> {
     final score = scoreProv.score;
 
     return Scaffold(
-      appBar: AppBar(title: Text(s['credit.add']!)),
+      appBar: AppBar(
+        title: Text(s['credit.add']!),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.logout),
+            tooltip: 'Déconnexion',
+            onPressed: () {
+              context.read<AuthProvider>().logout();
+              context.go('/login');
+            },
+          ),
+        ],
+      ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Form(

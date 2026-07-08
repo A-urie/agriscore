@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../providers/auth_provider.dart';
 import '../../../data/models/user_model.dart';
 import '../../../data/services/local_storage_service.dart';
 import '../../widgets/offline_banner.dart';
@@ -79,7 +82,19 @@ class _AddMemberScreenState extends State<AddMemberScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(isEdit ? 'Modifier le membre' : 'Ajouter un membre')),
+      appBar: AppBar(
+        title: Text(isEdit ? 'Modifier le membre' : 'Ajouter un membre'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.logout),
+            tooltip: 'Déconnexion',
+            onPressed: () {
+              context.read<AuthProvider>().logout();
+              context.go('/login');
+            },
+          ),
+        ],
+      ),
       body: Column(
         children: [
           const OfflineBanner(),

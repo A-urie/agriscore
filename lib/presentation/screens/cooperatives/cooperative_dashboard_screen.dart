@@ -63,14 +63,38 @@ class _CooperativeDashboardScreenState
     final recoltes = context.read<RecolteProvider>().recoltes;
     final agriculteurs = LocalStorageService.getAgriculteurs();
 
-    switch (format) {
-      case _ExportFormat.text:
-        await _exportText(agriculteurs, parcelles, recoltes);
-      case _ExportFormat.excel:
-        await _exportExcel(agriculteurs, parcelles, recoltes);
-      case _ExportFormat.pdf:
-        await _exportPdf(agriculteurs, parcelles, recoltes);
+    if (agriculteurs.isEmpty) {
+      _showError('Aucun agriculteur à exporter');
+      return;
     }
+
+    try {
+      switch (format) {
+        case _ExportFormat.text:
+          await _exportText(agriculteurs, parcelles, recoltes);
+        case _ExportFormat.excel:
+          await _exportExcel(agriculteurs, parcelles, recoltes);
+        case _ExportFormat.pdf:
+          await _exportPdf(agriculteurs, parcelles, recoltes);
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Rapport exporté avec succès'),
+            backgroundColor: AppColors.vertForet,
+          ),
+        );
+      }
+    } catch (e) {
+      _showError("Erreur lors de l'export : $e");
+    }
+  }
+
+  void _showError(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), backgroundColor: AppColors.rouge),
+    );
   }
 
   Future<void> _exportText(
