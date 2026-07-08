@@ -29,10 +29,26 @@ class AgriScoreApp extends StatelessWidget {
     return MultiProvider(
       providers: [
         ChangeNotifierProvider(create: (_) => AuthProvider()),
-        ChangeNotifierProvider(create: (_) => CreditProvider()),
-        ChangeNotifierProvider(create: (_) => ScoreProvider()),
-        ChangeNotifierProvider(create: (_) => ParcelleProvider()),
-        ChangeNotifierProvider(create: (_) => RecolteProvider()),
+        ChangeNotifierProvider(create: (_) {
+          final cp = CreditProvider();
+          cp.loadAllCredits();
+          return cp;
+        }),
+        ChangeNotifierProvider(create: (_) {
+          final sp = ScoreProvider();
+          sp.loadHistory();
+          return sp;
+        }),
+        ChangeNotifierProvider(create: (_) {
+          final pp = ParcelleProvider();
+          pp.loadParcelles();
+          return pp;
+        }),
+        ChangeNotifierProvider(create: (_) {
+          final rp = RecolteProvider();
+          rp.loadRecoltes();
+          return rp;
+        }),
         ChangeNotifierProvider(create: (_) {
           final lp = LocaleProvider();
           lp.init();
